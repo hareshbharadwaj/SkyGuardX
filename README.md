@@ -1,108 +1,131 @@
-# SkyGuardX — Helmet Crash Detector
+# SkyGuardX — Smart Helmet Safety System
 
-Dashboard + Node backend for ESP32 helmet crash detection with WhatsApp alerts (Twilio).
+SkyGuardX is an ESP32-based helmet monitoring prototype with a web dashboard, server-side crash/alert processing, and optional Twilio notifications. The backend reads telemetry from the ESP32, maintains alert and countdown state, and exposes live status through an Express API.
 
-## Run locally (Windows)
+> **Project status:** Prototype. Validate sensor thresholds, network reliability, and notification delivery in controlled tests before relying on it for real-world safety.
 
-**Backend** (port 3001):
+## Architecture
 
-```bat
-cd /d "c:\Users\hesh2\OneDrive\Desktop\pdd nmew\backend"
-cmd.exe /c "npm start"
+- **Firmware:** ESP32 sketch in `firmware/helmet_crash_detector/`.
+- **Backend:** Node.js + Express. Polls the ESP32 endpoint, processes alert state, and exposes status/live/alert APIs.
+- **Frontend:** React + Vite dashboard in `frontend/`.
+- **Notifications:** Optional Twilio WhatsApp/voice configuration.
+- **Remote demo:** Optional single-port dashboard serving and ngrok tunnel scripts.
+
+## Features represented in this repository
+
+- ESP32 telemetry polling and connection status.
+- Helmet-worn state stabilization to reduce brief touch-sensor flicker.
+- Server-side alert and countdown tracking.
+- Live dashboard data and alert history endpoints.
+- Optional test notification endpoint.
+- Local development with separate frontend/backend processes, or a unified dashboard/API port.
+
+## Technology stack
+
+| Layer | Technologies |
+|---|---|
+| Embedded | ESP32, Arduino/C++ |
+| Backend | Node.js, Express |
+| Frontend | React, Vite, JavaScript |
+| Notifications | Twilio (optional) |
+| Remote testing | ngrok CLI (optional) |
+
+## Repository structure
+
+```text
+backend/
+  scripts/                 # Unified app and ngrok launch helpers
+  server.js                # API, telemetry polling and dashboard serving
+  alert*.js                # Alert and countdown state handling
+  notify.js                # Optional Twilio notifications
+firmware/
+  helmet_crash_detector/   # ESP32 firmware
+frontend/
+  src/                     # React dashboard
 ```
 
-**Frontend** (port 5173):
+## Run locally
 
-```bat
-cd /d "c:\Users\hesh2\OneDrive\Desktop\pdd nmew\frontend"
-cmd.exe /c "npm run dev"
+Requirements: Node.js 18+ and npm. The ESP32 must be reachable from the computer running the backend.
+
+1. Clone the repository and create the local environment file:
+
+   ```bash
+   cp backend/.env.example backend/.env
+   ```
+
+2. Edit `backend/.env` and set `ESP32_URL` to the ESP32 telemetry endpoint. Add Twilio values only if notification testing is required.
+
+3. Start the backend:
+
+   ```bash
+   cd backend
+   npm install
+   npm start
+   ```
+
+4. In a second terminal, start the dashboard:
+
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+5. Open the local Vite URL printed in the frontend terminal. Configure the frontend API URL if your local setup requires it.
+
+### One-port dashboard mode
+
+To build the React dashboard and serve it from the Express backend:
+
+```bash
+cd backend
+npm install
+npm run start:app
 ```
 
-Open http://localhost:5173/
+The unified app defaults to `http://localhost:5000`. Override the port with `PORT` if needed.
 
-Copy `backend/.env.example` → `backend/.env` and fill Twilio + ESP32 URL.
+### Optional remote demo with ngrok
 
----
+Install and authenticate the ngrok CLI, then set `NGROK_AUTHTOKEN` in your local `backend/.env` if your ngrok account requires it.
 
-## Push to GitHub
-
-From project root (`pdd nmew`):
-
-```bat
-cd /d "c:\Users\hesh2\OneDrive\Desktop\pdd nmew"
-git init
-git add .
-git commit -m "SkyGuardX helmet crash detector"
-git branch -M main
-git remote add origin https://github.com/hareshbharadwaj/SkyGuardX.git
-git push -u origin main
+```bash
+cd backend
+npm run ngrok
 ```
 
-If the remote already has a README-only commit, use:
+Keep the laptop and ESP32 on a network path where the backend can reach the ESP32. A tunnel exposes the dashboard/API externally; do not expose a real device or notification endpoint without reviewing access controls.
 
-```bat
-git pull origin main --allow-unrelated-histories
-git push -u origin main
-```
+## API endpoints
 
-**Never commit `backend/.env`** (secrets). Use Railway Variables instead.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/status` | Backend and transmitter status |
+| GET | `/api/live` | Latest telemetry and countdown state |
+| GET | `/api/alerts` | Alert history and notification log |
+| POST | `/api/test-notify` | Send a test notification when Twilio is configured |
 
----
+## Configuration
 
-## Deploy backend on Railway
+| Variable | Purpose |
+|---|---|
+| `ESP32_URL` | ESP32 telemetry endpoint |
+| `PORT` | Backend port (default: 3001; unified mode defaults to 5000) |
+| `POLL_MS` | ESP32 polling interval in milliseconds |
+| `FRONTEND_URL` | Optional allowed frontend origin |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Twilio credentials |
+| `TWILIO_FROM`, `ALERT_PHONE` | WhatsApp sender and recipient |
+| `TWILIO_CALL_FROM`, `EMERGENCY_CALL_TO` | Optional voice-call sender and recipient |
+| `NGROK_AUTHTOKEN` | Optional ngrok authentication token |
 
-1. [railway.app](https://railway.app) → **New Project** → **Deploy from GitHub** → select **SkyGuardX**
-2. **Settings → Source → Root Directory:** `backend`
-3. **Variables** (copy from your local `.env`):
+**Security:** Never commit `backend/.env`, access tokens, phone numbers belonging to others, or production credentials. Use the example file with placeholders and rotate any credential that has been exposed.
 
-| Variable | Example |
-|----------|---------|
-| `ESP32_URL` | `http://YOUR_PUBLIC_ESP_URL/data` |
-| `TWILIO_ACCOUNT_SID` | `AC...` |
-| `TWILIO_AUTH_TOKEN` | `...` |
-| `TWILIO_FROM` | `whatsapp:+14155238886` |
-| `ALERT_PHONE` | `whatsapp:+918754593267` |
-| `FRONTEND_URL` | `https://your-frontend.up.railway.app` (after frontend deploy) |
+## Testing notes
 
-4. **Settings → Networking → Generate Domain** → e.g. `https://skyguardx-backend.up.railway.app`
-5. Test: `https://YOUR-BACKEND.up.railway.app/api/status`
+Test the ESP32 connection, sensor readings, alert thresholds, countdown behavior, and Twilio delivery independently. The presence of an API endpoint does not by itself establish that the complete hardware workflow has been validated.
 
-Railway sets `PORT` automatically. `Procfile` runs `node server.js`.
+## License
 
-### ESP32 + cloud backend
-
-Railway **cannot** reach `192.168.x.x`. You need either:
-
-- Port-forward / public IP + set `ESP32_URL=https://your-router-or-tunnel/data`, or  
-- ngrok / Cloudflare tunnel to the ESP, or  
-- Change firmware later to **POST** data to Railway (no change required for local-only use).
-
----
-
-## Deploy frontend on Railway
-
-1. Same Railway project → **New Service** → same GitHub repo
-2. **Root Directory:** `frontend`
-3. **Variables:**
-
-| Variable | Value |
-|----------|--------|
-| `VITE_API_URL` | `https://YOUR-BACKEND.up.railway.app` |
-
-4. **Build command:** `npm run build`  
-5. **Start command:** `npm run start` (serves `dist` via Vite preview)
-6. **Generate Domain** for frontend
-7. Set backend variable `FRONTEND_URL` to the frontend Railway URL and redeploy backend (CORS)
-
-Open the frontend URL in the browser.
-
----
-
-## API
-
-| Endpoint | Description |
-|----------|-------------|
-| `GET /api/status` | Health check |
-| `GET /api/live` | Live helmet data |
-| `GET /api/alerts` | Alert history + notify log |
-| `POST /api/test-notify` | Test WhatsApp |
+Add a license before accepting external contributions. Until then, all rights are reserved by default.
